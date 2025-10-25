@@ -25,6 +25,7 @@ export default function NormalUserHome() {
   const [loadingFeed, setLoadingFeed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [mapFullScreen, setMapFullScreen] = useState(false);
+  const [selectedIssueLocation, setSelectedIssueLocation] = useState(null);
 
   // Get user location
   useEffect(() => {
@@ -84,6 +85,16 @@ export default function NormalUserHome() {
     setRefreshing(false);
   };
 
+  async function handleViewIssue(coordinates) {
+    // coordinates are [longitude, latitude]
+    console.log("Viewing issue at:", coordinates);
+    setSelectedIssueLocation({
+      latitude: coordinates[1],
+      longitude: coordinates[0],
+    });
+    setMapFullScreen(true); // Optionally make the map full screen when viewing an issue
+  }
+
   const getCategoryIcon = (category) => {
     const icons = {
       'Road': 'road',
@@ -130,11 +141,51 @@ export default function NormalUserHome() {
     return date.toLocaleDateString();
   };
 
+  async function handleVote(postId) {
+    // Optimistic UI update
+    setReports(currentReports =>
+      currentReports.map(report => {
+        if (report._id === postId) {
+          const newIsLiked = !report.isLikedByCurrentUser;
+          const newLikeCount = newIsLiked ? report.likeCount + 1 : report.likeCount - 1;
+          return { ...report, isLikedByCurrentUser: newIsLiked, likeCount: newLikeCount };
+        }
+        return report;
+      })
+    );
+
+    try {
+      const token = await AsyncStorage.getItem("token");
+      const res = await fetch(`${API_URL}/posts/${postId}/like`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+      if (!res.ok) {
+        // If API call fails, revert optimistic update
+        setReports(currentReports =>
+          currentReports.map(report => {
+            if (report._id === postId) {
+              const newIsLiked = !report.isLikedByCurrentUser;
+              const newLikeCount = newIsLiked ? report.likeCount + 1 : report.likeCount - 1;
+              return { ...report, isLikedByCurrentUser: newIsLiked, likeCount: newLikeCount };
+            }
+            return report;
+          })
+        );
+        throw new Error("Failed to vote");
+      }
+      // No need to re-fetch feed if optimistic update is successful
+    } catch (err) {
+      console.error("Vote error:", err);
+    }
+  }
+
   const renderPost = ({ item, index }) => (
     <TouchableOpacity 
-      style={[styles.postCard, { marginTop: index === 0 ? 160 : 0 }]}
-      activeOpacity={0.98}
-    >
+      style={[styles.postCard, { marginTop: index === 0 ? 160 : 0 }]}>
       {/* Post Header */}
       <View style={styles.postHeader}>
         <View style={styles.categoryContainer}>
@@ -172,9 +223,12 @@ export default function NormalUserHome() {
 
       {/* Post Actions */}
       <View style={styles.postActions}>
-        <TouchableOpacity style={styles.actionButton}>
-          <Ionicons name="arrow-up" size={20} color="#8E8E93" />
-          <Text style={styles.actionText}>Vote</Text>
+        <TouchableOpacity 
+          style={[styles.actionButton, item.isLikedByCurrentUser && { backgroundColor: '#007AFF' }]}
+          onPress={() => handleVote(item._id)}
+        >
+          <Ionicons name="arrow-up" size={20} color={item.isLikedByCurrentUser ? '#fff' : '#8E8E93'} />
+          <Text style={[styles.actionText, item.isLikedByCurrentUser && { color: '#fff' }]}>Vote {item.likeCount}</Text>
         </TouchableOpacity>
         
         <TouchableOpacity style={styles.actionButton}>
@@ -187,7 +241,7 @@ export default function NormalUserHome() {
           <Text style={styles.actionText}>Share</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.actionButton}>
+        <TouchableOpacity style={styles.actionButton} onPress={() => handleViewIssue(item.location.coordinates)}>
           <MaterialIcons name="location-on" size={18} color="#8E8E93" />
           <Text style={styles.actionText}>View</Text>
         </TouchableOpacity>
@@ -264,9 +318,10 @@ export default function NormalUserHome() {
       {/* Floating Map */}
       {coords && (
         <MapComponent
-          coords={coords}
+          coords={selectedIssueLocation || coords}
           isFullScreen={mapFullScreen}
           setIsFullScreen={setMapFullScreen}
+          markers={reports}
         />
       )}
     </View>

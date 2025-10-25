@@ -1,44 +1,63 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, StatusBar, Platform } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
 
-const CIVIC_REPORTS = [
-  { id: 1, latitude: 17.385, longitude: 78.4867, title: "Pothole on Main Road", description: "Dangerous pothole reported", type: "road" },
-  { id: 2, latitude: 17.4065, longitude: 78.4772, title: "Street Light Not Working", description: "Lights off near the market", type: "electric" },
-  { id: 3, latitude: 17.3616, longitude: 78.4747, title: "Garbage Overflow", description: "Overflowing garbage bin", type: "sanitation" },
-];
-
-const getMarkerIcon = (type) => {
-  switch (type) {
-    case "road": return "construct-outline";
-    case "electric": return "flash-outline";
-    case "sanitation": return "trash-outline";
+const getMarkerIcon = (category) => {
+  switch (category) {
+    case "Road": return "construct-outline";
+    case "Water": return "water-outline";
+    case "Electricity": return "flash-outline";
+    case "Waste": return "trash-outline";
+    case "Parks": return "leaf-outline";
+    case "Traffic": return "car-outline";
+    case "Health": return "medkit-outline";
+    case "Construction": return "hammer-outline";
+    case "Safety": return "shield-outline";
     default: return "alert-circle-outline";
   }
 };
 
-const getMarkerColor = (type) => {
-  switch (type) {
-    case "road": return "#E74C3C";
-    case "electric": return "#F1C40F";
-    case "sanitation": return "#27AE60";
+const getMarkerColor = (category) => {
+  switch (category) {
+    case "Road": return "#E74C3C";
+    case "Water": return "#3498DB";
+    case "Electricity": return "#F1C40F";
+    case "Waste": return "#27AE60";
+    case "Parks": return "#2ECC71";
+    case "Traffic": return "#E67E22";
+    case "Health": return "#9B59B6";
+    case "Construction": return "#BDC3C7";
+    case "Safety": return "#34495E";
     default: return "#95A5A6";
   }
 };
 
-export default function MapComponent({ coords, isFullScreen, setIsFullScreen }) {
+export default function MapComponent({ coords, isFullScreen, setIsFullScreen, markers }) {
   const [selectedReport, setSelectedReport] = useState(null);
+  const mapRef = useRef(null);
+
+  useEffect(() => {
+    if (mapRef.current && coords) {
+      mapRef.current.animateToRegion({
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        latitudeDelta: isFullScreen ? 0.08 : 0.01,
+        longitudeDelta: isFullScreen ? 0.08 : 0.01,
+      }, 500);
+    }
+  }, [coords, isFullScreen]);
 
   const renderReportMarker = (report) => (
-    <View style={[styles.customMarker, { backgroundColor: getMarkerColor(report.type) }]}>
-      <Ionicons name={getMarkerIcon(report.type)} size={20} color="white" />
+    <View style={[styles.customMarker, { backgroundColor: getMarkerColor(report.category) }]}>
+      <Ionicons name={getMarkerIcon(report.category)} size={20} color="white" />
     </View>
   );
 
   return (
     <View style={isFullScreen ? StyleSheet.absoluteFill : styles.floatingMapContainer}>
       <MapView
+        ref={mapRef}
         style={isFullScreen ? StyleSheet.absoluteFill : styles.floatingMap}
         initialRegion={{
           latitude: coords.latitude,
@@ -48,10 +67,10 @@ export default function MapComponent({ coords, isFullScreen, setIsFullScreen }) 
         }}
         showsUserLocation
       >
-        {CIVIC_REPORTS.map((report) => (
+        {markers.map((report) => (
           <Marker
-            key={report.id}
-            coordinate={{ latitude: report.latitude, longitude: report.longitude }}
+            key={report._id}
+            coordinate={{ latitude: report.location.coordinates[1], longitude: report.location.coordinates[0] }}
             title={report.title}
             description={report.description}
             onPress={() => setSelectedReport(report)}

@@ -81,7 +81,13 @@ exports.getFeed = async (req, res) => {
       .populate('assignedDepartment', 'name')
       .sort({ createdAt: -1 });
 
-    res.json(reports);
+    const userId = req.user.id;
+    const reportsWithLikeStatus = reports.map(report => ({
+      ...report.toObject(),
+      isLikedByCurrentUser: report.likes.includes(userId)
+    }));
+
+    res.json(reportsWithLikeStatus);
 
   } catch (err) {
     console.error(err);
