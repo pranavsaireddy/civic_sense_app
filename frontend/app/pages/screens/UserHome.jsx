@@ -4,7 +4,7 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 
 // Screens
-import NormalUserHome from "./NormalUserHome";
+import HomeStack from "./HomeStack";
 import CreatePost from "../../user/create-post";
 import Explore from "../../user/explore";
 import Profile from "../../user/profile";
@@ -53,7 +53,7 @@ export default function UserHome() {
         },
       })}
     >
-      <Tab.Screen name="Home" component={NormalUserHome} />
+      <Tab.Screen name="Home" component={HomeStack} />
       <Tab.Screen name="Create Post" component={CreatePost} />
       <Tab.Screen name="Explore" component={Explore} />
       <Tab.Screen name="Profile" component={Profile} />

@@ -1,3 +1,3 @@
 import { Platform } from "react-native";
 
-export const API_URL = "http://10.200.157.219:5000"; 
+export const API_URL = "http://192.168.1.37:5000"; 

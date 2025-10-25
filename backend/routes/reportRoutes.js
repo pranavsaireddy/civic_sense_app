@@ -52,7 +52,6 @@ router.route('/:id/status')
 
 router.route('/:id/notes')
   .post(protect, admin, addNoteToReport);
-
 router.route('/:id/like').post(protect, likeReport);
 
 module.exports = router;

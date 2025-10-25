@@ -15,10 +15,13 @@ import MapComponent from "../../components/MapComponent.jsx";
 import * as Location from "expo-location";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_URL } from "@/config.js";
+import { useNavigation } from "@react-navigation/native";
 
 const { width } = Dimensions.get('window');
 
 export default function NormalUserHome() {
+  const navigation = useNavigation();
+
   const [coords, setCoords] = useState(null);
   const [loadingLocation, setLoadingLocation] = useState(true);
   const [reports, setReports] = useState([]);
@@ -134,6 +137,7 @@ export default function NormalUserHome() {
     <TouchableOpacity 
       style={[styles.postCard, { marginTop: index === 0 ? 160 : 0 }]}
       activeOpacity={0.98}
+      onPress={() => navigation.navigate("PostDetails", { postId: item._id })}
     >
       {/* Post Header */}
       <View style={styles.postHeader}>

@@ -5,22 +5,27 @@ import os
 from langchain_google_genai import ChatGoogleGenerativeAI
 import json
 
+# Load environment variables
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
 if not api_key:
     raise ValueError("GEMINI_API_KEY not found!")
 
+# Initialize Flask app
 app = Flask(__name__)
 app.config["DEBUG"] = True
 
+# Initialize LangChain ChatGoogleGenerativeAI with a valid model
 llm = ChatGoogleGenerativeAI(
-    model="gemini-1.5-flash",
+    model="gemini-2.5-flash",  # updated to a valid model
     google_api_key=api_key,
     temperature=0
 )
-
+# Pydantic model for input validation
 class Report(BaseModel):
     text: str
+
+# Mapping of community IDs to names
 COMMUNITIES = {
     1: "Public Works Department",
     2: "Sanitation Department",
@@ -32,7 +37,6 @@ COMMUNITIES = {
     8: "Traffic & Transport Department",
     9: "Public Health & Pest Control"
 }
-
 
 def get_priority(report_text):
     prompt = f"""
@@ -66,22 +70,24 @@ Return ONLY JSON like this:
   "community_name": "Name of the community"
 }}
 """
-    response = llm.invoke(prompt)
-    response_text = response.content
-
-    if response_text.startswith("```"):
-        response_text = "\n".join(response_text.split("\n")[1:])
-        if response_text.endswith("```"):
-            response_text = "\n".join(response_text.split("\n")[:-1])
-
-    response_text = response_text.strip()
-
     try:
+        response = llm.invoke(prompt)
+        response_text = response.content
+
+        # Strip code blocks if returned
+        if response_text.startswith("```"):
+            response_text = "\n".join(response_text.split("\n")[1:])
+            if response_text.endswith("```"):
+                response_text = "\n".join(response_text.split("\n")[:-1])
+
+        response_text = response_text.strip()
+
+        # Parse JSON response
         parsed = json.loads(response_text)
-    except json.JSONDecodeError:
+    except Exception as e:
         parsed = {
             "priority_score": None,
-            "reasoning": response_text,
+            "reasoning": f"Error invoking LLM: {str(e)}",
             "community_id": None,
             "community_name": None
         }
@@ -89,11 +95,12 @@ Return ONLY JSON like this:
     print(parsed)
     return parsed
 
-
+# Root endpoint
 @app.route("/", methods=["GET"])
 def root():
     return jsonify({"message": "Civic RAG AI Service is running."})
 
+# Prioritize endpoint
 @app.route("/prioritize", methods=["POST"])
 def prioritize():
     try:
