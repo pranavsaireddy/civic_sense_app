@@ -29,7 +29,7 @@ const getMarkerColor = (category) => {
     case "Health": return "#9B59B6";
     case "Construction": return "#BDC3C7";
     case "Safety": return "#34495E";
-    default: return "#95A5A6";
+    default: return "#FF0000";
   }
 };
 
