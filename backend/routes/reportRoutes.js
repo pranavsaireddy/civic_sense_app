@@ -8,6 +8,7 @@ const {
   addNoteToReport,
   likeReport
 } = require('../controllers/reportController');
+const { addCommentToReport, getComments } = require('../controllers/commentController');
 const Report = require('../models/Report');
 // Import middleware
 const {protect,admin} = require('../middlewares/authMiddleware.js');
@@ -51,7 +52,21 @@ router.route('/:id/status')
   .put(protect, admin, updateReportStatus);
 
 router.route('/:id/notes')
-  .post(protect, admin, addNoteToReport);
+  .post(protect, addNoteToReport);
+
 router.route('/:id/like').post(protect, likeReport);
+
+// router.route('/:id/share').post(protect, shareReport);
+
+// @route   POST /:id/addComment
+// @desc    Add a comment to a specific report
+// @access  Protected
+router.post('/:id/addComment', protect, addCommentToReport);
+
+// @route   GET /:id/getComments
+// @desc    Get all comments for a specific report
+// @access  Protected
+router.get('/:id/getComments', protect, getComments);
+
 
 module.exports = router;

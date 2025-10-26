@@ -9,3 +9,4 @@ router.route('/')
   .get(protect, getDepartments);
 
 module.exports = router;
+

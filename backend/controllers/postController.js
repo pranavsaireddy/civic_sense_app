@@ -1,6 +1,8 @@
 const axios = require('axios');
 const Report = require('../models/Report');
+const User = require('../models/User');
 const Department = require('../models/Department');
+const { addPoints, checkAndAssignReportBadges} = require('../utility/gamification');
 
 function mapPriorityScore(score) {
   if (score >= 0.7) return 'High';
@@ -16,46 +18,54 @@ exports.createReport = async (req, res) => {
     const { title, description, location } = req.body;
 
     if (!title || !description || !location?.coordinates) {
-      return res.status(400).json({ message: 'Missing required fields or coordinates' });
+      return res.status(400).json({ message: "Missing required fields or coordinates" });
     }
 
-    let priority = 'Medium';
+    let priority = "Medium";
     let assignedDepartment = null;
-    let category = 'General';
+    let category = "General";
 
     try {
-      // Call AI Flask service
-      const aiResponse = await axios.post('http://localhost:5002/prioritize', { text: description });
+      // AI service call
+      const aiResponse = await axios.post("http://localhost:5002/prioritize", { text: description });
       const { priority_score, community_name } = aiResponse.data.result;
 
       if (priority_score) priority = mapPriorityScore(priority_score);
-
       if (community_name) {
-        category = community_name; // <-- category set here
+        category = community_name;
         const department = await Department.findOne({ name: community_name });
         if (department) assignedDepartment = department._id;
       }
     } catch (err) {
-      console.error('AI Service Error:', err.message);
+      console.error("AI Service Error:", err.message);
     }
 
+    // Create report
     const newReport = new Report({
       title,
       description,
-      category,            // <-- AI decides
+      category,
       location,
       priority,
       assignedDepartment,
       user: req.user.id,
-      status: 'New',
+      status: "New",
     });
 
     const createdReport = await newReport.save();
-    res.status(201).json(createdReport);
 
+    // ✅ Fetch fresh user document
+    const user = await User.findById(req.user.id);
+    if (user) {
+      await addPoints(user._id, 10);
+      await checkAndAssignReportBadges(user);
+      await user.save(); // Save once after all updates
+    }
+
+    res.status(201).json(createdReport);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    console.error("Error creating report:", error);
+    res.status(500).json({ message: "Server error" });
   }
 };
 
@@ -81,7 +91,13 @@ exports.getFeed = async (req, res) => {
       .populate('assignedDepartment', 'name')
       .sort({ createdAt: -1 });
 
-    res.json(reports);
+    const userId = req.user.id;
+    const reportsWithLikeStatus = reports.map(report => ({
+      ...report.toObject(),
+      isLikedByCurrentUser: report.likes.includes(userId)
+    }));
+
+    res.json(reportsWithLikeStatus);
 
   } catch (err) {
     console.error(err);
@@ -156,6 +172,7 @@ exports.likeReport = async (req, res) => {
     report.likeCount = report.likes.length;
 
     const updatedReport = await report.save();
+    await addPoints(report.user, 5, 'receive_like');
     res.json(updatedReport);
   } catch (error) {
     console.error(error);

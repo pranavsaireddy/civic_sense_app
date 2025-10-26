@@ -12,7 +12,7 @@ const reportRoutes = require('./routes/reportRoutes');
 const departmentRoutes = require('./routes/departmentRoutes');
 const postRoutes = require('./routes/postRoutes');
 const userRoutes = require('./routes/userRoutes');
-
+const badgeRoutes=require('./routes/badgeRoutes')
 dotenv.config({ path: path.resolve(__dirname, '.env') });
 require('./config/passport')(passport);
 
@@ -34,6 +34,7 @@ app.use(passport.session());
 app.use('/auth', authRoutes);
 app.use('/reports', reportRoutes);
 app.use('/departments', departmentRoutes);
+app.use("/api",badgeRoutes)
 app.use("/posts", postRoutes);
 app.use("/user", userRoutes);
 

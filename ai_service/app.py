@@ -17,7 +17,7 @@ app.config["DEBUG"] = True
 
 # Initialize LangChain ChatGoogleGenerativeAI with a valid model
 llm = ChatGoogleGenerativeAI(
-    model="gemini-2.5-flash",  # updated to a valid model
+    model="gemini-2.5-flash",
     google_api_key=api_key,
     temperature=0
 )

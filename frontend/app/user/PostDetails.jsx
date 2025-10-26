@@ -9,10 +9,10 @@ import {
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_URL } from "@/config.js";
+import { Modal } from "react-native";
 
 export default function PostDetails({ route }) {
   const { postId } = route.params;
@@ -21,70 +21,69 @@ export default function PostDetails({ route }) {
   const [loading, setLoading] = useState(true);
   const [commentText, setCommentText] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [showCommentModal, setShowCommentModal] = useState(false);
 
-//   useEffect(() => {
-//     fetchPost();
-//     fetchComments();
-//   }, []);
   useEffect(() => {
-    // Simulate API fetch delay
-    setTimeout(() => {
-      // Dummy post
-      setPost({
-        _id: postId,
-        title: "Sample Post Title",
-        description: "This is a dummy description for the post.",
-        user: "testuser",
-        status: "Open",
-        priority: "High",
-        location: "Hyderabad",
-      });
-
-      // Dummy comments
-      setComments([
-        { _id: "1", user: "alice", text: "Nice post!", createdAt: new Date() },
-        { _id: "2", user: "bob", text: "Thanks for sharing.", createdAt: new Date() },
-      ]);
-
-      setLoading(false);
-    }, 500);
+    fetchPost();
+    fetchComments();
   }, []);
 
+  // Fetch post details
   const fetchPost = async () => {
     try {
       const token = await AsyncStorage.getItem("token");
-      const res = await fetch(`${API_URL}/posts/${postId}`, {
+      const res = await fetch(`${API_URL}/reports/${postId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
-      setPost(data.post);
+      setPost(data);
     } catch (err) {
-      console.error(err);
+      console.error("Error fetching post:", err);
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchComments = async () => {
-    try {
-      const token = await AsyncStorage.getItem("token");
-      const res = await fetch(`${API_URL}/posts/${postId}/comments`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      setComments(data.comments || []);
-    } catch (err) {
-      console.error(err);
-    }
-  };
+  // Fetch comments
+const fetchComments = async () => {
+  const token = await AsyncStorage.getItem("token");
+  const res = await fetch(`${API_URL}/reports/${postId}/getComments`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await res.json();
 
+  if (data.success) {
+    // Set post details from reportDetails
+    setPost({
+      title: data.reportDetails.title,
+      description: data.reportDetails.description,
+      status: data.reportDetails.status,
+      priority: data.reportDetails.priority,
+      location: data.reportDetails.location,
+      user: { username: data.reportDetails.createdBy.username },
+    });
+
+    // Set comments
+    const formattedComments = data.data.map((c) => ({
+      _id: c._id,
+      text: c.text,
+      user: c.addedBy?.username || "Anonymous",
+      createdAt: c.createdAt,
+    }));
+    setComments(formattedComments);
+  }
+};
+
+
+
+  // Add comment
   const handleAddComment = async () => {
     if (!commentText.trim()) return;
 
     setSubmitting(true);
     try {
       const token = await AsyncStorage.getItem("token");
-      const res = await fetch(`${API_URL}/posts/${postId}/Addcomment`, {
+      const res = await fetch(`${API_URL}/reports/${postId}/addComment`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -94,11 +93,20 @@ export default function PostDetails({ route }) {
       });
 
       if (res.ok) {
+        const newComment = await res.json();
+        setComments((prev) => [
+          {
+            _id: newComment._id,
+            text: newComment.text,
+            user: newComment.addedBy?.username || "Anonymous",
+            createdAt: newComment.createdAt,
+          },
+          ...prev,
+        ]);
         setCommentText("");
-        fetchComments(); // Refresh comments
       }
     } catch (err) {
-      console.error(err);
+      console.error("Error adding comment:", err);
     } finally {
       setSubmitting(false);
     }
@@ -113,22 +121,33 @@ export default function PostDetails({ route }) {
     );
   }
 
-  return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={90}
-    >
+  if (!post) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Text style={styles.loadingText}>Post not found</Text>
+      </View>
+    );
+  }
+
+return (
+  <KeyboardAvoidingView
+    style={styles.container}
+    behavior={Platform.OS === "ios" ? "padding" : undefined}
+    keyboardVerticalOffset={80}
+  >
+    <View style={{ flex: 1 }}>
       <FlatList
         data={comments}
         keyExtractor={(item) => item._id}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 80 }}
         ListHeaderComponent={() => (
           <View>
             {/* Post Card */}
             <View style={styles.postCard}>
               <View style={styles.postHeader}>
                 <Text style={styles.postMeta}>
-                  Posted by u/{post.user || "anonymous"}
+                  Posted by u/{post.user?.username || "anonymous"}
                 </Text>
               </View>
 
@@ -141,7 +160,7 @@ export default function PostDetails({ route }) {
                     styles.tag,
                     {
                       backgroundColor:
-                        post.status === "Open"
+                        post.status === "New"
                           ? "#FF4500"
                           : post.status === "In Progress"
                           ? "#FFA500"
@@ -164,9 +183,7 @@ export default function PostDetails({ route }) {
                     },
                   ]}
                 >
-                  <Text style={styles.tagText}>
-                    {post.priority} Priority
-                  </Text>
+                  <Text style={styles.tagText}>{post.priority} Priority</Text>
                 </View>
               </View>
 
@@ -179,17 +196,25 @@ export default function PostDetails({ route }) {
                 </View>
                 <View style={styles.statItem}>
                   <Text style={styles.statIcon}>📍</Text>
-                  <Text style={styles.statText}>{post.location || "Location"}</Text>
+                  <Text style={styles.statText}>
+                    {post.location?.coordinates
+                      ? `Lat:${post.location.coordinates[1]}, Lng:${post.location.coordinates[0]}`
+                      : "Location"}
+                  </Text>
                 </View>
               </View>
             </View>
 
-            {/* Comments Header */}
             <View style={styles.commentsHeader}>
-              <Text style={styles.commentsTitle}>
-                Comments ({comments.length})
-              </Text>
-            </View>
+  <Text style={styles.commentsTitle}>Comments ({comments.length})</Text>
+  <TouchableOpacity
+    style={styles.addCommentButton}
+    onPress={() => setShowCommentModal(true)}
+  >
+    <Text style={styles.addCommentText}>➕ Add Comment</Text>
+  </TouchableOpacity>
+</View>
+
           </View>
         )}
         renderItem={({ item }) => (
@@ -210,19 +235,15 @@ export default function PostDetails({ route }) {
               </View>
             </View>
             <Text style={styles.commentText}>{item.text}</Text>
-            <View style={styles.commentActions}>
-              <TouchableOpacity style={styles.actionButton}>
-                <Text style={styles.actionIcon}>💬</Text>
-                <Text style={styles.actionText}>Reply</Text>
-              </TouchableOpacity>
-            </View>
           </View>
         )}
         ListEmptyComponent={() => (
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyIcon}>💬</Text>
             <Text style={styles.emptyText}>No comments yet</Text>
-            <Text style={styles.emptySubtext}>Be the first to share your thoughts!</Text>
+            <Text style={styles.emptySubtext}>
+              Be the first to share your thoughts!
+            </Text>
           </View>
         )}
       />
@@ -238,6 +259,7 @@ export default function PostDetails({ route }) {
             onChangeText={setCommentText}
             multiline
             maxLength={500}
+           
           />
           <TouchableOpacity
             style={[
@@ -255,10 +277,61 @@ export default function PostDetails({ route }) {
           </TouchableOpacity>
         </View>
       </View>
-    </KeyboardAvoidingView>
-  );
-}
+    </View>
+<Modal
+  visible={showCommentModal}
+  animationType="slide"
+  transparent={true}
+  onRequestClose={() => setShowCommentModal(false)}
+>
+  <View style={styles.modalOverlay}>
+    <View style={styles.modalContent}>
+      <Text style={styles.modalTitle}>Add a Comment</Text>
 
+      <TextInput
+        style={styles.modalInput}
+        placeholder="Write your comment..."
+        placeholderTextColor="#8E8E93"
+        value={commentText}
+        onChangeText={setCommentText}
+        multiline
+      />
+
+      <View style={styles.modalActions}>
+        <TouchableOpacity
+          style={[styles.modalButton, styles.cancelButton]}
+          onPress={() => setShowCommentModal(false)}
+        >
+          <Text style={styles.modalButtonText}>Back</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.modalButton,
+            (!commentText.trim() || submitting) && styles.modalButtonDisabled,
+          ]}
+          onPress={async () => {
+            await handleAddComment();
+            setShowCommentModal(false);
+          }}
+          disabled={!commentText.trim() || submitting}
+        >
+          {submitting ? (
+            <ActivityIndicator size="small" color="white" />
+          ) : (
+            <Text style={styles.modalButtonText}>Submit</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+    </View>
+  </View>
+</Modal>
+
+
+  </KeyboardAvoidingView>
+);
+
+}
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -478,4 +551,74 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
   },
+  modalOverlay: {
+  flex: 1,
+  backgroundColor: "rgba(0, 0, 0, 0.6)", // dark overlay
+  justifyContent: "flex-end",
+},
+
+modalContent: {
+  backgroundColor: "#FFFFFF", // solid background
+  padding: 20,
+  paddingTop: 40, // extra space for top header
+  borderTopLeftRadius: 20,
+  borderTopRightRadius: 20,
+  minHeight: 280,
+  elevation: 10,
+  shadowColor: "#000",
+  shadowOffset: { width: 0, height: -2 },
+  shadowOpacity: 0.25,
+  shadowRadius: 6,
+},
+
+modalTitle: {
+  fontSize: 18,
+  fontWeight: "700",
+  color: "#1A1A1B",
+  marginBottom: 12,
+  textAlign: "center",
+},
+
+modalInput: {
+  backgroundColor: "#F6F7F8",
+  borderRadius: 12,
+  paddingHorizontal: 12,
+  paddingVertical: 10,
+  fontSize: 15,
+  color: "#1A1A1B",
+  textAlignVertical: "top",
+  minHeight: 100,
+  marginBottom: 16,
+  borderWidth: 1,
+  borderColor: "#E0E0E0",
+},
+
+modalActions: {
+  flexDirection: "row",
+  justifyContent: "space-between",
+},
+
+modalButton: {
+  flex: 1,
+  backgroundColor: "#FF4500",
+  paddingVertical: 12,
+  borderRadius: 10,
+  alignItems: "center",
+  marginHorizontal: 4,
+},
+
+cancelButton: {
+  backgroundColor: "#8E8E93",
+},
+
+modalButtonText: {
+  color: "white",
+  fontWeight: "700",
+  fontSize: 15,
+},
+
+modalButtonDisabled: {
+  backgroundColor: "#CCCCCC",
+},
+
 });

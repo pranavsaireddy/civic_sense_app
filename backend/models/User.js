@@ -21,6 +21,8 @@ const UserSchema = new mongoose.Schema(
       enum: ["user", "admin", "volunteer"], // adjust roles as needed
       default: "user",
     },
+    points: { type: Number, default: 0 },  
+    badges: [{ type: mongoose.Schema.Types.ObjectId, ref: "Badge" }],
     departmentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Department", // reference to Department collection

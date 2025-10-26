@@ -1,9 +1,8 @@
 const Report = require('../models/Report');
-
+const { addPoints } = require('../utility/gamification');
 const ADMIN_LOCATION_RADIUS_KM = 5; // Default radius for admin report filtering in kilometers
 const Department = require('../models/Department');
 const axios = require('axios'); // Import axios
-
 // Helper function to map AI priority score to enum
 const mapPriorityScore = (score) => {
   if (score >= 7) return 'High';
@@ -57,6 +56,7 @@ exports.createReport = async (req, res, next) => {
     });
 
     const createdReport = await newReport.save();
+    await addPoints(req.user.id, 10);
     res.status(201).json(createdReport);
 
   } catch (error) {
@@ -224,6 +224,10 @@ exports.updateReportStatus = async (req, res, next) => {
     report.status = newStatus;
     await report.save();
 
+    if (newStatus === 'Resolved') {
+      await addPoints(report.user, 20);
+    }
+
     res.status(200).json(report);
   } catch (error) {
     next(error);
@@ -287,6 +291,7 @@ exports.likeReport = async (req, res) => {
     if (userIndex === -1) {
       // User has not liked the report yet, so add a like
       report.likes.push(userId);
+      await addPoints(report.user, 5); // Add 5 points to the report creator
     } else {
       // User has already liked the report, so remove the like
       report.likes.splice(userIndex, 1);
@@ -299,5 +304,24 @@ exports.likeReport = async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// @desc    Share a report
+// @route   POST /api/reports/:id/share
+// @access  Private
+exports.shareReport = async (req, res, next) => {
+  try {
+    const report = await Report.findById(req.params.id);
+    if (!report) {
+      return res.status(404).json({ message: 'Report not found.' });
+    }
+
+    // Add 5 points to the user who is sharing the report
+    await addPoints(req.user.id, 5);
+
+    res.status(200).json({ message: 'Report shared successfully.' });
+  } catch (error) {
+    next(error);
   }
 };
